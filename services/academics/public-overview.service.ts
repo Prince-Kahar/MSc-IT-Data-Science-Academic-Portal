@@ -7,8 +7,7 @@ export interface PublicProgramSummary {
   id: string;
   code: string;
   name: string;
-  duration_years: number;
-  total_semesters: number;
+  duration_semesters: number;
   is_active: boolean;
   cohorts_count: number;
   subjects_count: number;
@@ -17,7 +16,7 @@ export interface PublicProgramSummary {
     id: string;
     code: string;
     title: string;
-    semester_number: number;
+    credits: number;
     has_active_offering: boolean;
   }>;
 }
@@ -78,8 +77,8 @@ export async function getPublicPortalOverview(): Promise<PublicPortalOverview> {
       { data: cohorts },
       { data: subjects },
       { data: offerings },
-      { data: facultyRoles },
-      { data: studentRoles },
+      { data: userRoles },
+      { data: activeProfiles },
       { data: globalAnnouncements },
     ] = await Promise.all([
       admin
@@ -89,27 +88,26 @@ export async function getPublicPortalOverview(): Promise<PublicPortalOverview> {
         .maybeSingle(),
       admin
         .from("programs")
-        .select("id, code, name, duration_years, total_semesters, is_active")
+        .select("id, code, name, duration_semesters, is_active")
         .order("code", { ascending: true }),
       admin
         .from("cohorts")
         .select("id, program_id, is_active"),
       admin
         .from("subjects")
-        .select("id, code, title, program_id, semester_number")
-        .order("semester_number", { ascending: true })
+        .select("id, program_id, code, title, credits, is_active")
         .order("code", { ascending: true }),
       admin
         .from("subject_offerings")
-        .select("id, subject_id, status"),
+        .select("id, subject_id, program_id, is_active"),
       admin
         .from("user_roles")
-        .select("user_id, profile:profiles!inner(account_status)")
-        .eq("role", "faculty"),
+        .select("user_id, role")
+        .in("role", ["faculty", "student"]),
       admin
-        .from("user_roles")
-        .select("user_id, profile:profiles!inner(account_status)")
-        .eq("role", "student"),
+        .from("profiles")
+        .select("id")
+        .eq("account_status", "active"),
       admin
         .from("announcements")
         .select("id, title, created_at")
@@ -120,17 +118,13 @@ export async function getPublicPortalOverview(): Promise<PublicPortalOverview> {
 
     const programRows = programs ?? [];
     const cohortRows = cohorts ?? [];
-    const subjectRows = subjects ?? [];
-    const offeringRows = offerings ?? [];
+    const subjectRows = (subjects ?? []).filter((s) => s.is_active);
+    const offeringRows = (offerings ?? []).filter((o) => o.is_active);
 
     const activeOfferingSubjectIds = new Set(
-      offeringRows
-        .filter((o) => o.status === "active")
-        .map((o) => o.subject_id),
+      offeringRows.map((o) => o.subject_id),
     );
-    const subjectProgramMap = new Map(
-      subjectRows.map((s) => [s.id, s.program_id]),
-    );
+    const activeProfileIds = new Set((activeProfiles ?? []).map((p) => p.id));
 
     const summaries: PublicProgramSummary[] = programRows.map((program) => {
       const progCohorts = cohortRows.filter(
@@ -140,17 +134,14 @@ export async function getPublicPortalOverview(): Promise<PublicPortalOverview> {
         (s) => s.program_id === program.id,
       );
       const progOfferings = offeringRows.filter(
-        (o) =>
-          o.status === "active" &&
-          subjectProgramMap.get(o.subject_id) === program.id,
+        (o) => o.program_id === program.id,
       );
 
       return {
         id: program.id,
         code: program.code,
         name: program.name,
-        duration_years: program.duration_years,
-        total_semesters: program.total_semesters,
+        duration_semesters: program.duration_semesters,
         is_active: program.is_active,
         cohorts_count: progCohorts.length,
         subjects_count: progSubjects.length,
@@ -159,24 +150,19 @@ export async function getPublicPortalOverview(): Promise<PublicPortalOverview> {
           id: s.id,
           code: s.code,
           title: s.title,
-          semester_number: s.semester_number,
+          credits: Number(s.credits ?? 4),
           has_active_offering: activeOfferingSubjectIds.has(s.id),
         })),
       };
     });
 
-    const isActiveProfile = (row: {
-      profile:
-        | { account_status?: string }
-        | Array<{ account_status?: string }>
-        | null;
-    }) => {
-      const p = Array.isArray(row.profile) ? row.profile[0] : row.profile;
-      return p?.account_status === "active";
-    };
-
-    const activeFacultyCount = (facultyRoles ?? []).filter(isActiveProfile).length;
-    const activeStudentCount = (studentRoles ?? []).filter(isActiveProfile).length;
+    const roleRows = userRoles ?? [];
+    const activeFacultyCount = roleRows.filter(
+      (r) => r.role === "faculty" && activeProfileIds.has(r.user_id),
+    ).length;
+    const activeStudentCount = roleRows.filter(
+      (r) => r.role === "student" && activeProfileIds.has(r.user_id),
+    ).length;
 
     return {
       configured: true,
@@ -188,7 +174,7 @@ export async function getPublicPortalOverview(): Promise<PublicPortalOverview> {
         activePrograms: programRows.filter((p) => p.is_active).length,
         batches: cohortRows.filter((c) => c.is_active).length,
         subjects: subjectRows.length,
-        offerings: offeringRows.filter((o) => o.status === "active").length,
+        offerings: offeringRows.length,
         faculty: activeFacultyCount,
         students: activeStudentCount,
       },

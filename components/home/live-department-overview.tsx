@@ -289,8 +289,9 @@ export function LiveDepartmentOverview({
                     {program.name}
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">
-                    {program.duration_years} Years · {program.total_semesters}{" "}
-                    Semesters · {program.cohorts_count} Active{" "}
+                    {program.duration_semesters}{" "}
+                    {program.duration_semesters === 1 ? "Semester" : "Semesters"} ·{" "}
+                    {program.cohorts_count} Active{" "}
                     {program.cohorts_count === 1 ? "Batch" : "Batches"}
                   </p>
 
@@ -309,7 +310,7 @@ export function LiveDepartmentOverview({
                         {program.subjects.slice(0, 6).map((subject) => (
                           <span
                             key={subject.id}
-                            title={`${subject.code} — ${subject.title} (Sem ${subject.semester_number})`}
+                            title={`${subject.code} — ${subject.title} (${subject.credits} Credits)`}
                             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium ring-1 ${
                               subject.has_active_offering
                                 ? "bg-white text-slate-800 ring-slate-200"
