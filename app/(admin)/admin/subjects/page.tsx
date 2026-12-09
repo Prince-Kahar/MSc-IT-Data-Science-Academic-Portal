@@ -1,5 +1,11 @@
 import { requireActiveRole } from "@/lib/auth/session";
-import { getAllPrograms, getAllSubjects } from "@/services/academics/academics.service";
+import {
+  getAllAcademicYears,
+  getAllCohorts,
+  getAllPrograms,
+  getAllSemesters,
+  getAllSubjects,
+} from "@/services/academics/academics.service";
 import { SubjectsManager } from "@/components/admin/subjects-manager";
 
 export const metadata = {
@@ -8,7 +14,13 @@ export const metadata = {
 
 export default async function AdminSubjectsPage() {
   await requireActiveRole(["admin"]);
-  const [subjects, programs] = await Promise.all([getAllSubjects(), getAllPrograms()]);
+  const [subjects, programs, cohorts, semesters, academicYears] = await Promise.all([
+    getAllSubjects(),
+    getAllPrograms(),
+    getAllCohorts(),
+    getAllSemesters(),
+    getAllAcademicYears(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -17,11 +29,17 @@ export default async function AdminSubjectsPage() {
           Subject Catalogue
         </h1>
         <p className="text-sm text-slate-500">
-          Define master subject entries separated from cohort-specific subject
-          offerings.
+          Add subjects for each programme and optionally create their active
+          semester offering immediately for faculty assignment.
         </p>
       </div>
-      <SubjectsManager subjects={subjects} programs={programs} />
+      <SubjectsManager
+        subjects={subjects}
+        programs={programs}
+        cohorts={cohorts}
+        semesters={semesters}
+        academicYears={academicYears}
+      />
     </div>
   );
 }

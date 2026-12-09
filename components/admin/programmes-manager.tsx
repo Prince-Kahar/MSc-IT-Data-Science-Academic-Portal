@@ -55,7 +55,13 @@ export function ProgrammesManager({ programs }: { programs: Program[] }) {
   }
 
   async function handleDelete(program: Program) {
-    if (!window.confirm(`Delete programme "${program.name}"?`)) return;
+    if (
+      !window.confirm(
+        `Delete programme "${program.name}" and all of its batches, semesters, subjects, and offerings? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
     const res = await deleteProgramAction(program.id);
     if (res.ok) {
       toast.success(res.message);

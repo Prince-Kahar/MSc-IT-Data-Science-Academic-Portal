@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Link2, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -41,12 +42,22 @@ export function FacultyAssignmentsManager({
   const router = useRouter();
   const [facultyId, setFacultyId] = useState(faculty[0]?.id ?? "");
   const [offeringId, setOfferingId] = useState(offerings[0]?.id ?? "");
+  const effectiveFacultyId = faculty.some((f) => f.id === facultyId)
+    ? facultyId
+    : (faculty[0]?.id ?? "");
+  const effectiveOfferingId = offerings.some((o) => o.id === offeringId)
+    ? offeringId
+    : (offerings[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
 
   async function handleAssign(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const res = await assignFacultyToOfferingAction(facultyId, offeringId, true);
+    const res = await assignFacultyToOfferingAction(
+      effectiveFacultyId,
+      effectiveOfferingId,
+      true
+    );
     setBusy(false);
     if (res.ok) {
       toast.success(res.message);
@@ -78,7 +89,7 @@ export function FacultyAssignmentsManager({
               <Label>Faculty Member</Label>
               <Select
                 required
-                value={facultyId}
+                value={effectiveFacultyId}
                 onChange={(e) => setFacultyId(e.target.value)}
               >
                 <option value="">Select faculty</option>
@@ -93,10 +104,14 @@ export function FacultyAssignmentsManager({
               <Label>Subject Offering</Label>
               <Select
                 required
-                value={offeringId}
+                value={effectiveOfferingId}
                 onChange={(e) => setOfferingId(e.target.value)}
               >
-                <option value="">Select offering</option>
+                <option value="">
+                  {offerings.length === 0
+                    ? "No subject offerings available"
+                    : "Select offering"}
+                </option>
                 {offerings.map((o) => {
                   const sub = Array.isArray(o.subject) ? o.subject[0] : o.subject;
                   const coh = Array.isArray(o.cohort) ? o.cohort[0] : o.cohort;
@@ -108,8 +123,19 @@ export function FacultyAssignmentsManager({
                   );
                 })}
               </Select>
+              {offerings.length === 0 && (
+                <p className="text-[11px] text-amber-700">
+                  <Link href="/admin/subject-offerings" className="underline font-medium">
+                    Create a Subject Offering first →
+                  </Link>
+                </p>
+              )}
             </div>
-            <Button type="submit" className="w-full" disabled={busy || !facultyId || !offeringId}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={busy || !effectiveFacultyId || !effectiveOfferingId}
+            >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
               <span>Assign Subject</span>
             </Button>

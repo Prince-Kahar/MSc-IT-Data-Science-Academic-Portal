@@ -1,5 +1,4 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   AcademicYear,
@@ -107,8 +106,8 @@ export async function getAdminDashboardStats() {
 }
 
 export async function getAllPrograms(): Promise<Program[]> {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const admin = createAdminClient();
+  const { data } = await admin
     .from("programs")
     .select("*")
     .order("name", { ascending: true });
@@ -116,8 +115,8 @@ export async function getAllPrograms(): Promise<Program[]> {
 }
 
 export async function getAllAcademicYears(): Promise<AcademicYear[]> {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const admin = createAdminClient();
+  const { data } = await admin
     .from("academic_years")
     .select("*")
     .order("starts_on", { ascending: false });
@@ -127,8 +126,8 @@ export async function getAllAcademicYears(): Promise<AcademicYear[]> {
 export async function getAllCohorts(): Promise<
   Array<Cohort & { program: { id: string; name: string; code: string } | null }>
 > {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const admin = createAdminClient();
+  const { data } = await admin
     .from("cohorts")
     .select("*, program:programs(id, name, code)")
     .order("admission_year", { ascending: false });
@@ -140,8 +139,8 @@ export async function getAllCohorts(): Promise<
 export async function getAllSemesters(): Promise<
   Array<ProgramSemester & { program: { id: string; name: string; code: string } | null }>
 > {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const admin = createAdminClient();
+  const { data } = await admin
     .from("program_semesters")
     .select("*, program:programs(id, name, code)")
     .order("semester_number", { ascending: true });
@@ -151,21 +150,29 @@ export async function getAllSemesters(): Promise<
 }
 
 export async function getAllSubjects(): Promise<
-  Array<Subject & { program: { id: string; name: string; code: string } | null }>
+  Array<
+    Subject & {
+      program: { id: string; name: string; code: string } | null;
+      offerings?: Array<{ id: string }>;
+    }
+  >
 > {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const admin = createAdminClient();
+  const { data } = await admin
     .from("subjects")
-    .select("*, program:programs(id, name, code)")
+    .select("*, program:programs(id, name, code), offerings:subject_offerings(id)")
     .order("code", { ascending: true });
   return (data ?? []) as Array<
-    Subject & { program: { id: string; name: string; code: string } | null }
+    Subject & {
+      program: { id: string; name: string; code: string } | null;
+      offerings?: Array<{ id: string }>;
+    }
   >;
 }
 
 export async function getAllOfferings() {
-  const supabase = await createClient();
-  const { data } = await supabase
+  const admin = createAdminClient();
+  const { data } = await admin
     .from("subject_offerings")
     .select(
       `

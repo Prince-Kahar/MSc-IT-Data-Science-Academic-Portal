@@ -340,6 +340,42 @@ export async function createFacultyAccountAction(input: {
   return { ok: true, message: `Faculty account created for ${email}` };
 }
 
+function revalidateAllAdminAcademicPaths() {
+  revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/programmes");
+  revalidatePath("/admin/academic-years");
+  revalidatePath("/admin/cohorts");
+  revalidatePath("/admin/semesters");
+  revalidatePath("/admin/subjects");
+  revalidatePath("/admin/subject-offerings");
+  revalidatePath("/admin/faculty-assignments");
+  revalidatePath("/admin/student-enrollments");
+  revalidatePath("/admin/students");
+  revalidatePath("/admin/reports");
+}
+
+async function deleteOfferingsCascade(
+  admin: ReturnType<typeof createAdminClient>,
+  offeringIds: string[]
+): Promise<string | null> {
+  if (offeringIds.length === 0) return null;
+
+  // tasks.unit_id references subject_units with ON DELETE RESTRICT, so delete tasks first
+  const { error: taskErr } = await admin
+    .from("tasks")
+    .delete()
+    .in("offering_id", offeringIds);
+  if (taskErr) return taskErr.message;
+
+  const { error: offErr } = await admin
+    .from("subject_offerings")
+    .delete()
+    .in("id", offeringIds);
+  if (offErr) return offErr.message;
+
+  return null;
+}
+
 export async function createProgramAction(input: {
   code: string;
   name: string;
@@ -352,8 +388,8 @@ export async function createProgramAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid programme data" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("programs").insert({
+  const admin = createAdminClient();
+  const { error } = await admin.from("programs").insert({
     code: parsed.data.code,
     name: parsed.data.name,
     description: parsed.data.description || null,
@@ -369,7 +405,7 @@ export async function createProgramAction(input: {
     metadata: { code: parsed.data.code, name: parsed.data.name },
   });
 
-  revalidatePath("/admin/programmes");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Programme created" };
 }
 
@@ -378,13 +414,13 @@ export async function toggleProgramActiveAction(
   isActive: boolean
 ): Promise<ActionResult> {
   await requireActiveRole(["admin"]);
-  const supabase = await createClient();
-  const { error } = await supabase
+  const admin = createAdminClient();
+  const { error } = await admin
     .from("programs")
     .update({ is_active: isActive })
     .eq("id", programId);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/admin/programmes");
+  revalidateAllAdminAcademicPaths();
   return { ok: true };
 }
 
@@ -421,7 +457,7 @@ export async function createAcademicYearAction(input: {
     metadata: { label: parsed.data.label },
   });
 
-  revalidatePath("/admin/academic-years");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Academic year created" };
 }
 
@@ -434,7 +470,7 @@ export async function setCurrentAcademicYearAction(yearId: string): Promise<Acti
     .update({ is_current: true })
     .eq("id", yearId);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/admin/academic-years");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Current academic year updated" };
 }
 
@@ -449,8 +485,8 @@ export async function createCohortAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid cohort data" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("cohorts").insert({
+  const admin = createAdminClient();
+  const { error } = await admin.from("cohorts").insert({
     program_id: parsed.data.programId,
     name: parsed.data.name,
     admission_year: parsed.data.admissionYear,
@@ -465,8 +501,7 @@ export async function createCohortAction(input: {
     metadata: parsed.data,
   });
 
-  revalidatePath("/admin/cohorts");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Admission batch created" };
 }
 
@@ -481,15 +516,15 @@ export async function createSemesterAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid semester data" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("program_semesters").insert({
+  const admin = createAdminClient();
+  const { error } = await admin.from("program_semesters").insert({
     program_id: parsed.data.programId,
     semester_number: parsed.data.semesterNumber,
     title: parsed.data.title,
   });
 
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/admin/semesters");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Semester configured" };
 }
 
@@ -499,6 +534,12 @@ export async function createSubjectAction(input: {
   title: string;
   description?: string;
   credits: number;
+  initialOffering?: {
+    cohortId: string;
+    programSemesterId: string;
+    academicYearId: string;
+    section?: string;
+  };
 }): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const parsed = subjectSchema.safeParse(input);
@@ -506,27 +547,66 @@ export async function createSubjectAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid subject data" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("subjects").insert({
-    program_id: parsed.data.programId,
-    code: parsed.data.code,
-    title: parsed.data.title,
-    description: parsed.data.description || null,
-    credits: parsed.data.credits,
-  });
+  const admin = createAdminClient();
+  const { data: createdSubject, error } = await admin
+    .from("subjects")
+    .insert({
+      program_id: parsed.data.programId,
+      code: parsed.data.code,
+      title: parsed.data.title,
+      description: parsed.data.description || null,
+      credits: parsed.data.credits,
+    })
+    .select("id")
+    .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error || !createdSubject) {
+    return { ok: false, error: error?.message ?? "Failed to create subject" };
+  }
+
+  let offeringCreated = false;
+  if (
+    input.initialOffering?.cohortId &&
+    input.initialOffering?.programSemesterId &&
+    input.initialOffering?.academicYearId
+  ) {
+    const { error: offErr } = await admin.from("subject_offerings").insert({
+      subject_id: createdSubject.id,
+      program_id: parsed.data.programId,
+      cohort_id: input.initialOffering.cohortId,
+      program_semester_id: input.initialOffering.programSemesterId,
+      academic_year_id: input.initialOffering.academicYearId,
+      section: input.initialOffering.section?.trim() || "A",
+    });
+    if (offErr) {
+      revalidateAllAdminAcademicPaths();
+      return {
+        ok: false,
+        error: `Subject added, but offering failed: ${offErr.message}`,
+      };
+    }
+    offeringCreated = true;
+  }
 
   await recordAuditLog({
     actorId: ctx.userId,
     action: "subject.created",
     entityType: "subjects",
-    metadata: { code: parsed.data.code, title: parsed.data.title },
+    entityId: createdSubject.id,
+    metadata: {
+      code: parsed.data.code,
+      title: parsed.data.title,
+      offering_created: offeringCreated,
+    },
   });
 
-  revalidatePath("/admin/subjects");
-  revalidatePath("/admin/dashboard");
-  return { ok: true, message: "Subject added to catalogue" };
+  revalidateAllAdminAcademicPaths();
+  return {
+    ok: true,
+    message: offeringCreated
+      ? "Subject and offering created — ready for faculty assignment!"
+      : "Subject added to catalogue",
+  };
 }
 
 export async function createSubjectOfferingAction(input: {
@@ -543,8 +623,8 @@ export async function createSubjectOfferingAction(input: {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid offering data" };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.from("subject_offerings").insert({
+  const admin = createAdminClient();
+  const { error } = await admin.from("subject_offerings").insert({
     subject_id: parsed.data.subjectId,
     program_id: parsed.data.programId,
     cohort_id: parsed.data.cohortId,
@@ -562,7 +642,7 @@ export async function createSubjectOfferingAction(input: {
     metadata: parsed.data,
   });
 
-  revalidatePath("/admin/subject-offerings");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Subject offering created" };
 }
 
@@ -976,13 +1056,32 @@ export async function deleteUserAccountAction(
 export async function deleteProgramAction(programId: string): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const admin = createAdminClient();
+
+  const { data: offerings } = await admin
+    .from("subject_offerings")
+    .select("id")
+    .eq("program_id", programId);
+  const cascadeErr = await deleteOfferingsCascade(
+    admin,
+    (offerings ?? []).map((o) => o.id)
+  );
+  if (cascadeErr) return { ok: false, error: cascadeErr };
+
+  await admin
+    .from("student_program_enrollments")
+    .delete()
+    .eq("program_id", programId);
+  await admin.from("subjects").delete().eq("program_id", programId);
+  await admin.from("cohorts").delete().eq("program_id", programId);
+  await admin.from("program_semesters").delete().eq("program_id", programId);
+
   const { error } = await admin.from("programs").delete().eq("id", programId);
   if (error) {
     return {
       ok: false,
       error: formatDeleteError(
         error,
-        "Cannot delete this programme while batches, subjects, or enrollments exist. Delete those first or deactivate the programme."
+        "Cannot delete this programme because dependent records still reference it."
       ),
     };
   }
@@ -993,14 +1092,24 @@ export async function deleteProgramAction(programId: string): Promise<ActionResu
     entityType: "programs",
     entityId: programId,
   });
-  revalidatePath("/admin/programmes");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Programme deleted" };
 }
 
 export async function deleteAcademicYearAction(yearId: string): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const admin = createAdminClient();
+
+  const { data: offerings } = await admin
+    .from("subject_offerings")
+    .select("id")
+    .eq("academic_year_id", yearId);
+  const cascadeErr = await deleteOfferingsCascade(
+    admin,
+    (offerings ?? []).map((o) => o.id)
+  );
+  if (cascadeErr) return { ok: false, error: cascadeErr };
+
   const { error } = await admin.from("academic_years").delete().eq("id", yearId);
   if (error) {
     return {
@@ -1018,14 +1127,29 @@ export async function deleteAcademicYearAction(yearId: string): Promise<ActionRe
     entityType: "academic_years",
     entityId: yearId,
   });
-  revalidatePath("/admin/academic-years");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Academic year deleted" };
 }
 
 export async function deleteCohortAction(cohortId: string): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const admin = createAdminClient();
+
+  const { data: offerings } = await admin
+    .from("subject_offerings")
+    .select("id")
+    .eq("cohort_id", cohortId);
+  const cascadeErr = await deleteOfferingsCascade(
+    admin,
+    (offerings ?? []).map((o) => o.id)
+  );
+  if (cascadeErr) return { ok: false, error: cascadeErr };
+
+  await admin
+    .from("student_program_enrollments")
+    .delete()
+    .eq("cohort_id", cohortId);
+
   const { error } = await admin.from("cohorts").delete().eq("id", cohortId);
   if (error) {
     return {
@@ -1043,14 +1167,24 @@ export async function deleteCohortAction(cohortId: string): Promise<ActionResult
     entityType: "cohorts",
     entityId: cohortId,
   });
-  revalidatePath("/admin/cohorts");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Admission batch deleted" };
 }
 
 export async function deleteSemesterAction(semesterId: string): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const admin = createAdminClient();
+
+  const { data: offerings } = await admin
+    .from("subject_offerings")
+    .select("id")
+    .eq("program_semester_id", semesterId);
+  const cascadeErr = await deleteOfferingsCascade(
+    admin,
+    (offerings ?? []).map((o) => o.id)
+  );
+  if (cascadeErr) return { ok: false, error: cascadeErr };
+
   const { error } = await admin.from("program_semesters").delete().eq("id", semesterId);
   if (error) {
     return {
@@ -1068,14 +1202,24 @@ export async function deleteSemesterAction(semesterId: string): Promise<ActionRe
     entityType: "program_semesters",
     entityId: semesterId,
   });
-  revalidatePath("/admin/semesters");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Semester deleted" };
 }
 
 export async function deleteSubjectAction(subjectId: string): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const admin = createAdminClient();
+
+  const { data: offerings } = await admin
+    .from("subject_offerings")
+    .select("id")
+    .eq("subject_id", subjectId);
+  const cascadeErr = await deleteOfferingsCascade(
+    admin,
+    (offerings ?? []).map((o) => o.id)
+  );
+  if (cascadeErr) return { ok: false, error: cascadeErr };
+
   const { error } = await admin.from("subjects").delete().eq("id", subjectId);
   if (error) {
     return {
@@ -1093,8 +1237,7 @@ export async function deleteSubjectAction(subjectId: string): Promise<ActionResu
     entityType: "subjects",
     entityId: subjectId,
   });
-  revalidatePath("/admin/subjects");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Subject deleted" };
 }
 
@@ -1103,18 +1246,9 @@ export async function deleteSubjectOfferingAction(
 ): Promise<ActionResult> {
   const ctx = await requireActiveRole(["admin"]);
   const admin = createAdminClient();
-  const { error } = await admin
-    .from("subject_offerings")
-    .delete()
-    .eq("id", offeringId);
-  if (error) {
-    return {
-      ok: false,
-      error: formatDeleteError(
-        error,
-        "Cannot delete this subject offering while practical tasks or unit records depend on it."
-      ),
-    };
+  const cascadeErr = await deleteOfferingsCascade(admin, [offeringId]);
+  if (cascadeErr) {
+    return { ok: false, error: cascadeErr };
   }
 
   await recordAuditLog({
@@ -1123,10 +1257,7 @@ export async function deleteSubjectOfferingAction(
     entityType: "subject_offerings",
     entityId: offeringId,
   });
-  revalidatePath("/admin/subject-offerings");
-  revalidatePath("/admin/faculty-assignments");
-  revalidatePath("/admin/student-enrollments");
-  revalidatePath("/admin/dashboard");
+  revalidateAllAdminAcademicPaths();
   return { ok: true, message: "Subject offering deleted" };
 }
 

@@ -23,6 +23,9 @@ export function CohortsManager({
 }) {
   const router = useRouter();
   const [programId, setProgramId] = useState(programs[0]?.id ?? "");
+  const effectiveProgramId = programs.some((p) => p.id === programId)
+    ? programId
+    : (programs[0]?.id ?? "");
   const [name, setName] = useState("");
   const [admissionYear, setAdmissionYear] = useState(2026);
   const [busy, setBusy] = useState(false);
@@ -31,7 +34,7 @@ export function CohortsManager({
     e.preventDefault();
     setBusy(true);
     const res = await createCohortAction({
-      programId,
+      programId: effectiveProgramId,
       name,
       admissionYear: Number(admissionYear),
     });
@@ -69,7 +72,7 @@ export function CohortsManager({
               <Select
                 id="coh-prog"
                 required
-                value={programId}
+                value={effectiveProgramId}
                 onChange={(e) => setProgramId(e.target.value)}
               >
                 <option value="">Select programme</option>

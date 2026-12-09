@@ -22,6 +22,9 @@ export function SemestersManager({
 }) {
   const router = useRouter();
   const [programId, setProgramId] = useState(programs[0]?.id ?? "");
+  const effectiveProgramId = programs.some((p) => p.id === programId)
+    ? programId
+    : (programs[0]?.id ?? "");
   const [semesterNumber, setSemesterNumber] = useState(1);
   const [title, setTitle] = useState("Semester 1");
   const [busy, setBusy] = useState(false);
@@ -30,7 +33,7 @@ export function SemestersManager({
     e.preventDefault();
     setBusy(true);
     const res = await createSemesterAction({
-      programId,
+      programId: effectiveProgramId,
       semesterNumber: Number(semesterNumber),
       title,
     });
@@ -67,7 +70,7 @@ export function SemestersManager({
               <Select
                 id="sem-prog"
                 required
-                value={programId}
+                value={effectiveProgramId}
                 onChange={(e) => setProgramId(e.target.value)}
               >
                 <option value="">Select programme</option>

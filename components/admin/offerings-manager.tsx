@@ -48,38 +48,59 @@ export function OfferingsManager({
   academicYears: AcademicYear[];
 }) {
   const router = useRouter();
-  const [programId, setProgramId] = useState(programs[0]?.id ?? "");
+  const defaultProgramId =
+    programs.find((p) => subjects.some((s) => s.program_id === p.id))?.id ??
+    programs[0]?.id ??
+    "";
+  const [programId, setProgramId] = useState(defaultProgramId);
+  const effectiveProgramId = programs.some((p) => p.id === programId)
+    ? programId
+    : defaultProgramId;
+
   const [subjectId, setSubjectId] = useState("");
   const [cohortId, setCohortId] = useState("");
   const [semesterId, setSemesterId] = useState("");
   const [academicYearId, setAcademicYearId] = useState(
     academicYears.find((y) => y.is_current)?.id ?? academicYears[0]?.id ?? ""
   );
+  const effectiveAcademicYearId = academicYears.some((y) => y.id === academicYearId)
+    ? academicYearId
+    : (academicYears.find((y) => y.is_current)?.id ?? academicYears[0]?.id ?? "");
   const [section, setSection] = useState("A");
   const [busy, setBusy] = useState(false);
 
   const filteredSubjects = useMemo(
-    () => subjects.filter((s) => s.program_id === programId),
-    [subjects, programId]
+    () => subjects.filter((s) => s.program_id === effectiveProgramId),
+    [subjects, effectiveProgramId]
   );
   const filteredCohorts = useMemo(
-    () => cohorts.filter((c) => c.program_id === programId),
-    [cohorts, programId]
+    () => cohorts.filter((c) => c.program_id === effectiveProgramId),
+    [cohorts, effectiveProgramId]
   );
   const filteredSemesters = useMemo(
-    () => semesters.filter((s) => s.program_id === programId),
-    [semesters, programId]
+    () => semesters.filter((s) => s.program_id === effectiveProgramId),
+    [semesters, effectiveProgramId]
   );
+
+  const effectiveSubjectId = filteredSubjects.some((s) => s.id === subjectId)
+    ? subjectId
+    : (filteredSubjects[0]?.id ?? "");
+  const effectiveCohortId = filteredCohorts.some((c) => c.id === cohortId)
+    ? cohortId
+    : (filteredCohorts[0]?.id ?? "");
+  const effectiveSemesterId = filteredSemesters.some((s) => s.id === semesterId)
+    ? semesterId
+    : (filteredSemesters[0]?.id ?? "");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     const res = await createSubjectOfferingAction({
-      programId,
-      subjectId,
-      cohortId,
-      programSemesterId: semesterId,
-      academicYearId,
+      programId: effectiveProgramId,
+      subjectId: effectiveSubjectId,
+      cohortId: effectiveCohortId,
+      programSemesterId: effectiveSemesterId,
+      academicYearId: effectiveAcademicYearId,
       section,
     });
     setBusy(false);
@@ -133,7 +154,7 @@ export function OfferingsManager({
               <Label>Programme</Label>
               <Select
                 required
-                value={programId}
+                value={effectiveProgramId}
                 onChange={(e) => {
                   setProgramId(e.target.value);
                   setSubjectId("");
@@ -142,36 +163,52 @@ export function OfferingsManager({
                 }}
               >
                 <option value="">Select programme</option>
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                {programs.map((p) => {
+                  const subCount = subjects.filter((s) => s.program_id === p.id).length;
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({subCount} subject{subCount === 1 ? "" : "s"})
+                    </option>
+                  );
+                })}
               </Select>
             </div>
             <div className="space-y-1">
               <Label>Subject</Label>
               <Select
                 required
-                value={subjectId}
+                value={effectiveSubjectId}
                 onChange={(e) => setSubjectId(e.target.value)}
               >
-                <option value="">Select subject</option>
+                <option value="">
+                  {filteredSubjects.length === 0
+                    ? "No subjects in this programme yet"
+                    : "Select subject"}
+                </option>
                 {filteredSubjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.title}
                   </option>
                 ))}
               </Select>
+              {filteredSubjects.length === 0 && (
+                <p className="text-[11px] text-amber-700">
+                  <Link href="/admin/subjects" className="underline font-medium">
+                    Add a subject for this programme first →
+                  </Link>
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <Label>Admission Batch / Cohort</Label>
               <Select
                 required
-                value={cohortId}
+                value={effectiveCohortId}
                 onChange={(e) => setCohortId(e.target.value)}
               >
-                <option value="">Select batch</option>
+                <option value="">
+                  {filteredCohorts.length === 0 ? "No batches for this programme" : "Select batch"}
+                </option>
                 {filteredCohorts.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -183,10 +220,14 @@ export function OfferingsManager({
               <Label>Semester</Label>
               <Select
                 required
-                value={semesterId}
+                value={effectiveSemesterId}
                 onChange={(e) => setSemesterId(e.target.value)}
               >
-                <option value="">Select semester</option>
+                <option value="">
+                  {filteredSemesters.length === 0
+                    ? "No semesters for this programme"
+                    : "Select semester"}
+                </option>
                 {filteredSemesters.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.title}
@@ -199,7 +240,7 @@ export function OfferingsManager({
                 <Label>Academic Year</Label>
                 <Select
                   required
-                  value={academicYearId}
+                  value={effectiveAcademicYearId}
                   onChange={(e) => setAcademicYearId(e.target.value)}
                 >
                   <option value="">Select year</option>

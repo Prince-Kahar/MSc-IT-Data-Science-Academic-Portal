@@ -49,10 +49,26 @@ export function StudentEnrollmentsManager({
   const [bulkOfferingId, setBulkOfferingId] = useState(offerings[0]?.id ?? "");
   const [busy, setBusy] = useState<"single" | "bulk" | null>(null);
 
+  const effectiveStudentId = students.some((s) => s.id === studentId)
+    ? studentId
+    : (students[0]?.id ?? "");
+  const effectiveSingleOfferingId = offerings.some((o) => o.id === singleOfferingId)
+    ? singleOfferingId
+    : (offerings[0]?.id ?? "");
+  const effectiveCohortId = cohorts.some((c) => c.id === cohortId)
+    ? cohortId
+    : (cohorts[0]?.id ?? "");
+  const effectiveBulkOfferingId = offerings.some((o) => o.id === bulkOfferingId)
+    ? bulkOfferingId
+    : (offerings[0]?.id ?? "");
+
   async function handleSingle(e: React.FormEvent) {
     e.preventDefault();
     setBusy("single");
-    const res = await enrollStudentInOfferingAction(studentId, singleOfferingId);
+    const res = await enrollStudentInOfferingAction(
+      effectiveStudentId,
+      effectiveSingleOfferingId,
+    );
     setBusy(null);
     if (res.ok) {
       toast.success(res.message);
@@ -65,7 +81,10 @@ export function StudentEnrollmentsManager({
   async function handleBulk(e: React.FormEvent) {
     e.preventDefault();
     setBusy("bulk");
-    const res = await bulkEnrollCohortInOfferingAction(cohortId, bulkOfferingId);
+    const res = await bulkEnrollCohortInOfferingAction(
+      effectiveCohortId,
+      effectiveBulkOfferingId,
+    );
     setBusy(null);
     if (res.ok) {
       toast.success(res.message);
@@ -99,7 +118,7 @@ export function StudentEnrollmentsManager({
                 <Label>Active Student</Label>
                 <Select
                   required
-                  value={studentId}
+                  value={effectiveStudentId}
                   onChange={(e) => setStudentId(e.target.value)}
                 >
                   <option value="">Select student</option>
@@ -114,7 +133,7 @@ export function StudentEnrollmentsManager({
                 <Label>Subject Offering</Label>
                 <Select
                   required
-                  value={singleOfferingId}
+                  value={effectiveSingleOfferingId}
                   onChange={(e) => setSingleOfferingId(e.target.value)}
                 >
                   <option value="">Select offering</option>
@@ -131,7 +150,7 @@ export function StudentEnrollmentsManager({
               </div>
               <Button
                 type="submit"
-                disabled={busy !== null || !studentId || !singleOfferingId}
+                disabled={busy !== null || !effectiveStudentId || !effectiveSingleOfferingId}
               >
                 {busy === "single" ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -154,7 +173,7 @@ export function StudentEnrollmentsManager({
                 <Label>Admission Batch / Cohort</Label>
                 <Select
                   required
-                  value={cohortId}
+                  value={effectiveCohortId}
                   onChange={(e) => setCohortId(e.target.value)}
                 >
                   <option value="">Select batch</option>
@@ -169,7 +188,7 @@ export function StudentEnrollmentsManager({
                 <Label>Subject Offering</Label>
                 <Select
                   required
-                  value={bulkOfferingId}
+                  value={effectiveBulkOfferingId}
                   onChange={(e) => setBulkOfferingId(e.target.value)}
                 >
                   <option value="">Select offering</option>
@@ -187,7 +206,7 @@ export function StudentEnrollmentsManager({
               <Button
                 type="submit"
                 variant="secondary"
-                disabled={busy !== null || !cohortId || !bulkOfferingId}
+                disabled={busy !== null || !effectiveCohortId || !effectiveBulkOfferingId}
               >
                 {busy === "bulk" ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
