@@ -50,7 +50,7 @@ export function SubjectsManager({
   const [credits, setCredits] = useState(4);
   const [description, setDescription] = useState("");
 
-  const [createOfferingToo, setCreateOfferingToo] = useState(true);
+  const [createOfferingToo, setCreateOfferingToo] = useState(false);
   const [cohortId, setCohortId] = useState("");
   const [semesterId, setSemesterId] = useState("");
   const [academicYearId, setAcademicYearId] = useState(
@@ -211,16 +211,17 @@ export function SubjectsManager({
                   disabled={!canCreateOffering}
                   onChange={(e) => setCreateOfferingToo(e.target.checked)}
                 />
-                <span>Also create active Subject Offering (Recommended)</span>
+                <span>Also create Subject Offering now (optional)</span>
               </label>
 
-              {!canCreateOffering ? (
+              {createOfferingToo && !canCreateOffering && (
                 <p className="text-[11px] text-amber-700">
                   Add a Batch, Semester, and Academic Year for this programme first
-                  to auto-create an offering.
+                  to create an offering.
                 </p>
-              ) : (
-                createOfferingToo && (
+              )}
+
+              {createOfferingToo && canCreateOffering && (
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div className="space-y-1">
                       <Label className="text-[11px]">Batch</Label>
@@ -273,8 +274,7 @@ export function SubjectsManager({
                       />
                     </div>
                   </div>
-                )
-              )}
+                )}
             </div>
 
             <Button type="submit" className="w-full" disabled={busy || !effectiveProgramId}>

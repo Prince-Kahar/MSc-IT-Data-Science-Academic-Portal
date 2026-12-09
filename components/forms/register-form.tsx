@@ -86,37 +86,39 @@ export function RegisterForm() {
   async function onSubmit(values: RegisterValues) {
     setServerError(null);
     try {
-      const supabase = createClient();
-      const siteUrl =
-        process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
-
-      const { data, error } = await supabase.auth.signUp({
-        email: values.email.toLowerCase(),
-        password: values.password,
-        options: {
-          emailRedirectTo: `${siteUrl}/auth/callback?next=/pending-approval`,
-          data: {
-            full_name: values.fullName,
-            phone: values.phone,
-            program_id: values.programId,
-            cohort_id: values.cohortId,
-          },
-        },
+      const res = await fetch("/api/public/register-student", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
       });
 
-      if (error) {
-        setServerError(error.message);
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !payload.ok) {
+        setServerError(payload.error ?? "Registration failed");
         return;
       }
 
-      if (data.session) {
-        toast.success("Registration submitted. Awaiting administrator approval.");
-        router.push("/pending-approval");
+      // Sign in directly (no email sent) so the student lands on /pending-approval
+      const supabase = createClient();
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: values.email.toLowerCase(),
+        password: values.password,
+      });
+
+      toast.success(
+        payload.message ??
+          "Registration submitted! Awaiting administrator approval."
+      );
+
+      if (signInError) {
+        router.push("/login");
       } else {
-        toast.success(
-          "Registration submitted! Check your email to verify your address."
-        );
-        router.push("/verify-email");
+        router.push("/pending-approval");
       }
       router.refresh();
     } catch (err) {
@@ -290,9 +292,9 @@ export function RegisterForm() {
       </div>
 
       <p className="text-xs text-slate-500">
-        Public registration creates student accounts only. After verifying your
-        email, an administrator must approve your batch enrollment before
-        academic content unlocks.
+        Public registration creates student accounts only. No email verification
+        link is required — your portal access unlocks immediately once an
+        administrator approves your batch enrollment.
       </p>
 
       <Button

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { loginSchema } from "@/lib/validations/schemas";
@@ -24,6 +24,7 @@ export function LoginForm({
 }) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(initialError);
+  const [redirecting, setRedirecting] = useState(false);
 
   const {
     register,
@@ -55,7 +56,9 @@ export function LoginForm({
         return;
       }
 
-      toast.success("Signed in successfully");
+      toast.success("Sign in successful");
+      setRedirecting(true);
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
       router.push("/");
       router.refresh();
     } catch (err) {
@@ -80,6 +83,16 @@ export function LoginForm({
       {serverError && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {serverError}
+        </div>
+      )}
+
+      {redirecting && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800 flex items-center gap-2"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>Sign in successful. Opening dashboard...</span>
         </div>
       )}
 
@@ -119,9 +132,9 @@ export function LoginForm({
         )}
       </div>
 
-      <Button type="submit" className="w-full" disabled={isSubmitting}>
-        {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-        <span>Sign in to Portal</span>
+      <Button type="submit" className="w-full" disabled={isSubmitting || redirecting}>
+        {(isSubmitting || redirecting) && <Loader2 className="h-4 w-4 animate-spin" />}
+        <span>{redirecting ? "Sign in successful..." : "Sign in to Portal"}</span>
       </Button>
     </form>
   );
