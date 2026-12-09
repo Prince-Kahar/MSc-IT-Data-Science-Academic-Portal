@@ -21,6 +21,16 @@ import {
   getIncompleteAuthUser,
   getStatusRedirectPath,
 } from "@/lib/auth/session";
+import { getPublicPortalOverview } from "@/services/academics/public-overview.service";
+import {
+  LiveDepartmentOverview,
+  LiveDepartmentSkeleton,
+} from "@/components/home/live-department-overview";
+
+async function LiveDepartmentSection() {
+  const overview = await getPublicPortalOverview();
+  return <LiveDepartmentOverview initialData={overview} />;
+}
 
 async function AuthenticatedRedirect() {
   const ctx = await getAuthContext();
@@ -137,6 +147,12 @@ export default function HomePage() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+            <a
+              href="#live-directory"
+              className="hover:text-slate-900 transition-colors"
+            >
+              Live Directory
+            </a>
             <a href="#modules" className="hover:text-slate-900 transition-colors">
               Modules
             </a>
@@ -314,8 +330,13 @@ export default function HomePage() {
           </div>
         </section>
 
+        {/* Live Real-Time Department Data (Streamed with Loader Fallback) */}
+        <Suspense fallback={<LiveDepartmentSkeleton />}>
+          <LiveDepartmentSection />
+        </Suspense>
+
         {/* Core Modules */}
-        <section id="modules" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <section id="modules" className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">

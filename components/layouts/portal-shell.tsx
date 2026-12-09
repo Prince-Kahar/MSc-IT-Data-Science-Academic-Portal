@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -24,6 +24,7 @@ import {
   Menu,
   X,
   PlusCircle,
+  RefreshCw,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,7 @@ export function PortalShell({
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isRefreshing, startRefresh] = useTransition();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -210,6 +212,20 @@ export function PortalShell({
             </span>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => startRefresh(() => router.refresh())}
+              disabled={isRefreshing}
+              title="Refresh live data"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin text-blue-600")}
+              />
+              <span className="hidden sm:inline">
+                {isRefreshing ? "Syncing..." : "Sync"}
+              </span>
+            </button>
             <span className="hidden md:inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
               IST (Asia/Kolkata)
             </span>

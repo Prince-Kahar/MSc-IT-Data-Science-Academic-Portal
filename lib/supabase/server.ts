@@ -8,6 +8,13 @@ export async function createClient() {
   const { url, publishableKey } = getSupabasePublicEnv();
 
   return createServerClient(url, publishableKey, {
+    global: {
+      fetch: (input, init) =>
+        fetch(input, {
+          ...init,
+          cache: "no-store",
+        }),
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();
